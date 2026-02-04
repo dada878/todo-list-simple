@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>To‑Do List</title>
+  <style>
+    :root { --bg:#0b0f14; --card:#121826; --text:#e7eefc; --muted:#9fb0cc; --accent:#6ea8fe; --danger:#ff6b6b; --border:#22304a; }
+    @media (prefers-color-scheme: light) {
+      :root { --bg:#f6f8fc; --card:#ffffff; --text:#0f172a; --muted:#4b5563; --accent:#2563eb; --danger:#dc2626; --border:#e5e7eb; }
+    }
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,"Apple Color Emoji","Segoe UI Emoji";background:var(--bg);color:var(--text);}
+    .wrap{max-width:720px;margin:48px auto;padding:0 16px;}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:20px;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+    h1{margin:0 0 12px 0;font-size:22px;letter-spacing:.2px}
+    .sub{margin:0 0 18px 0;color:var(--muted);font-size:13px;line-height:1.5}
+    form{display:flex;gap:10px;margin:0 0 14px 0}
+    input[type=text]{flex:1;min-width:0;padding:12px 12px;border-radius:12px;border:1px solid var(--border);background:transparent;color:var(--text);outline:none}
+    button{padding:12px 14px;border-radius:12px;border:1px solid var(--border);background:var(--accent);color:white;font-weight:600;cursor:pointer}
+    button.secondary{background:transparent;color:var(--text)}
+    button.danger{background:transparent;color:var(--danger);border-color:rgba(255,107,107,.4)}
+    .row{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-top:12px;flex-wrap:wrap}
+    .filters{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    .pill{padding:8px 10px;border-radius:999px;border:1px solid var(--border);background:transparent;color:var(--text);cursor:pointer;font-size:12px}
+    .pill.active{border-color:rgba(110,168,254,.7);box-shadow:0 0 0 2px rgba(110,168,254,.18) inset}
+    ul{list-style:none;padding:0;margin:12px 0 0 0}
+    li{display:flex;gap:10px;align-items:center;padding:10px;border-radius:12px;border:1px solid var(--border);margin:8px 0}
+    li.done .text{color:var(--muted);text-decoration:line-through}
+    .text{flex:1;min-width:0;word-break:break-word}
+    .meta{color:var(--muted);font-size:12px}
+    .x{border:1px solid var(--border);background:transparent;color:var(--text);border-radius:10px;padding:8px 10px;cursor:pointer}
+    footer{margin-top:14px;color:var(--muted);font-size:12px}
+    a{color:var(--accent)}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>To‑Do List</h1>
+      <p class="sub">最簡單版：新增/完成/刪除、篩選、資料存在你的瀏覽器（localStorage）。</p>
+
+      <form id="form">
+        <input id="task" type="text" placeholder="輸入待辦…（按 Enter 新增）" autocomplete="off" />
+        <button type="submit">新增</button>
+      </form>
+
+      <div class="row">
+        <div class="filters" role="tablist" aria-label="filters">
+          <button class="pill active" data-filter="all" type="button">全部</button>
+          <button class="pill" data-filter="active" type="button">未完成</button>
+          <button class="pill" data-filter="done" type="button">已完成</button>
+        </div>
+        <div class="filters">
+          <span class="meta" id="count"></span>
+          <button class="danger" id="clearDone" type="button">清除已完成</button>
+          <button class="secondary" id="reset" type="button">重置</button>
+        </div>
+      </div>
+
+      <ul id="list" aria-label="todo list"></ul>
+
+      <footer>
+        小技巧：點待辦左邊核取方塊可切換完成；資料只存在本機瀏覽器。
+      </footer>
+    </div>
+  </div>
+
+<script>
+  const KEY = 'todo.simple.v1';
+
+  /** @type {{id:string,text:string,done:boolean,createdAt:number}[]} */
+  let todos = [];
+  let filter = 'all';
+
+  const $ = (id) => document.getElementById(id);
+  const listEl = $('list');
+  const countEl = $('count');
+  const taskEl = $('task');
+
+  function uid() {
+    return Math.random().toString(16).slice(2) + Date.now().toString(16);
+  }
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(KEY);
+      todos = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(todos)) todos = [];
+    } catch {
+      todos = [];
+    }
+  }
+
+  function save() {
+    localStorage.setItem(KEY, JSON.stringify(todos));
+  }
+
+  function setFilter(next) {
+    filter = next;
+    document.querySelectorAll('.pill').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.filter === filter);
+    });
+    render();
+  }
+
+  function filtered() {
+    if (filter === 'active') return todos.filter(t => !t.done);
+    if (filter === 'done') return todos.filter(t => t.done);
+    return todos;
+  }
+
+  function render() {
+    const items = filtered();
+    listEl.innerHTML = '';
+
+    const total = todos.length;
+    const done = todos.filter(t => t.done).length;
+    countEl.textContent = total ? `共 ${total} 項（已完成 ${done}）` : '目前沒有待辦';
+
+    for (const t of items) {
+      const li = document.createElement('li');
+      li.className = t.done ? 'done' : '';
+
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = t.done;
+      cb.addEventListener('change', () => {
+        t.done = cb.checked;
+        save();
+        render();
+      });
+
+      const text = document.createElement('div');
+      text.className = 'text';
+      text.textContent = t.text;
+
+      const del = document.createElement('button');
+      del.className = 'x';
+      del.type = 'button';
+      del.textContent = '刪除';
+      del.addEventListener('click', () => {
+        todos = todos.filter(x => x.id !== t.id);
+        save();
+        render();
+      });
+
+      li.appendChild(cb);
+      li.appendChild(text);
+      li.appendChild(del);
+      listEl.appendChild(li);
+    }
+  }
+
+  $('form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = taskEl.value.trim();
+    if (!text) return;
+    todos.unshift({ id: uid(), text, done: false, createdAt: Date.now() });
+    taskEl.value = '';
+    save();
+    render();
+  });
+
+  document.querySelectorAll('.pill').forEach(btn => {
+    btn.addEventListener('click', () => setFilter(btn.dataset.filter));
+  });
+
+  $('clearDone').addEventListener('click', () => {
+    todos = todos.filter(t => !t.done);
+    save();
+    render();
+  });
+
+  $('reset').addEventListener('click', () => {
+    if (!confirm('確定要清空所有待辦嗎？')) return;
+    todos = [];
+    save();
+    render();
+  });
+
+  load();
+  render();
+</script>
+</body>
+</html>
